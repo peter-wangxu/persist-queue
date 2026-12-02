@@ -261,6 +261,35 @@ class TestAsyncQueue:
                 await queue.task_done()
 
     @pytest.mark.asyncio
+    async def test_async_serializer_with_coroutine_functions(self):
+        """Test a serializer whose dump/load are real coroutine functions.
+
+        Regression test for issue #242: the queue must detect async
+        serializers via ``inspect.iscoroutinefunction`` because
+        ``asyncio.iscoroutinefunction`` was removed in Python 3.16.
+        """
+        import pickle
+
+        class AsyncSerializer:
+            async def dump(self, obj, fp):
+                await fp.write(pickle.dumps(obj))
+
+            async def load(self, fp):
+                return pickle.loads(await fp.read())
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            queue_path = os.path.join(temp_dir, "test_queue")
+
+            async with AsyncQueue(
+                        queue_path, serializer=AsyncSerializer()) as queue:
+                await queue.put("test_item")
+                assert await queue.qsize() == 1
+
+                item = await queue.get()
+                assert item == "test_item"
+                await queue.task_done()
+
+    @pytest.mark.asyncio
     async def test_file_operations_error_handling(self):
         """Test file operations error handling."""
         with tempfile.TemporaryDirectory() as temp_dir:

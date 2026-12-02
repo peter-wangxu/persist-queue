@@ -5,6 +5,7 @@ synchronous APIs. Since file I/O is inherently asynchronous, these async
 versions can better utilize asynchronous programming models.
 """
 import asyncio
+import inspect
 import logging
 import os
 import tempfile
@@ -19,6 +20,22 @@ import persistqueue.serializers.pickle
 log = logging.getLogger(__name__)
 
 _EMPTY = object()
+
+
+def _is_coroutine_function(func: Any) -> bool:
+    """Return True if ``func`` is a coroutine function.
+
+    ``asyncio.iscoroutinefunction`` was removed in Python 3.16, so
+    ``inspect.iscoroutinefunction`` is used instead. On Python < 3.12 the
+    latter does not recognise mock objects such as ``unittest.mock.AsyncMock``
+    even though they expose a coroutine ``__code__``, so fall back to checking
+    the code flags directly to keep behaviour consistent across versions.
+    """
+    if inspect.iscoroutinefunction(func):
+        return True
+    code = getattr(func, "__code__", None)
+    return bool(code is not None and
+                code.co_flags & inspect.CO_COROUTINE)
 
 
 async def _finish_before_cancelling(operation: Awaitable[Any]) -> Any:
@@ -204,7 +221,7 @@ class AsyncQueue:
         """Internal put method."""
         # Use async serializer if available, otherwise fall back to sync
         if hasattr(self.serializer, 'dump') and \
-                asyncio.iscoroutinefunction(self.serializer.dump):
+                _is_coroutine_function(self.serializer.dump):
             await self.serializer.dump(item, self.headf)
         else:
             # Fall back to sync serializer with async file handling
@@ -279,7 +296,7 @@ class AsyncQueue:
             return _EMPTY
         await self.tailf.seek(toffset)
         if hasattr(self.serializer, 'load') and \
-                asyncio.iscoroutinefunction(self.serializer.load):
+                _is_coroutine_function(self.serializer.load):
             data = await self.serializer.load(self.tailf)
         else:
             import io
@@ -380,16 +397,16 @@ class AsyncQueue:
         tmpfd, tmpfn = await self._gettempfile_async()
         try:
             async with aiofiles.open(tmpfn, "wb") as tmpfo:
-                import io
-                buffer = io.BytesIO()
                 # Use async serializer if available,
                 # otherwise fall back to sync
                 if hasattr(self.serializer, 'dump') and \
-                        asyncio.iscoroutinefunction(self.serializer.dump):
-                    await self.serializer.dump(self.info, buffer)
+                        _is_coroutine_function(self.serializer.dump):
+                    await self.serializer.dump(self.info, tmpfo)
                 else:
+                    import io
+                    buffer = io.BytesIO()
                     self.serializer.dump(self.info, buffer)
-                await tmpfo.write(buffer.getvalue())
+                    await tmpfo.write(buffer.getvalue())
             import os
             os.close(tmpfd)
             await atomic_rename_async(tmpfn, self._infopath())
