@@ -73,6 +73,14 @@ environment:
     PYTHON: "C:\\Python314-x64"
     APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2022
     DISTUTILS_USE_SDK: "1"
+  - TOXENV: "py315"
+    PYTHON: "C:\\Python315-x64"
+    APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2022
+    DISTUTILS_USE_SDK: "1"
+  - TOXENV: "py316"
+    PYTHON: "C:\\Python316-x64"
+    APPVEYOR_BUILD_WORKER_IMAGE: Visual Studio 2022
+    DISTUTILS_USE_SDK: "1"
   - TOXENV: "cover"
     PYTHON: "C:\\Python38-x64"
     DISTUTILS_USE_SDK: "1"
