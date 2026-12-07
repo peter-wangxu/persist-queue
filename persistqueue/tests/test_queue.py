@@ -96,7 +96,8 @@ class TestPersist:
                 except ModuleNotFoundError as error:
                     assert error.name == name
                 else:
-                    raise AssertionError(name + ' should require its dependency')
+                    raise AssertionError(
+                        name + ' should require its dependency')
                 assert name not in vars(serializers)
 
             try:
