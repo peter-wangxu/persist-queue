@@ -4,7 +4,9 @@ import os
 import pickle
 import random
 import shutil
+import subprocess
 import sys
+import textwrap
 import pytest
 from collections import namedtuple
 from threading import Thread
@@ -45,6 +47,69 @@ class TestPersist:
         assert q.get() == 'var1'
         q.task_done()
         del q
+
+    @pytest.mark.parametrize('name', ['pickle', 'json', 'msgpack', 'cbor2'])
+    def test_documented_serializer_import(self, queue_path, name):
+        code = textwrap.dedent('''
+            import importlib
+            import sys
+            from persistqueue import Queue, serializers
+
+            serializer = getattr(serializers, sys.argv[2])
+            assert serializer is getattr(serializers, sys.argv[2])
+            assert serializer is importlib.import_module(
+                'persistqueue.serializers.' + sys.argv[2])
+            q = Queue(sys.argv[1], serializer=serializer)
+            q.put({'message': 'hello'})
+            del q
+            q = Queue(sys.argv[1], serializer=serializer)
+            assert q.get() == {'message': 'hello'}
+            q.task_done()
+        ''')
+        result = subprocess.run(
+            [sys.executable, '-c', code, queue_path, name],
+            capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+
+    def test_serializers_without_optional_dependencies(self, queue_path):
+        code = textwrap.dedent('''
+            import os
+            import sys
+            sys.modules['msgpack'] = None
+            sys.modules['cbor2'] = None
+            from persistqueue import Queue, serializers
+
+            for name in ('pickle', 'json'):
+                path = os.path.join(sys.argv[1], name)
+                serializer = getattr(serializers, name)
+                q = Queue(path, serializer=serializer)
+                q.put('hello')
+                del q
+                q = Queue(path, serializer=serializer)
+                assert q.get() == 'hello'
+                q.task_done()
+                del q
+
+            for name in ('msgpack', 'cbor2'):
+                try:
+                    getattr(serializers, name)
+                except ModuleNotFoundError as error:
+                    assert error.name == name
+                else:
+                    raise AssertionError(name + ' should require its dependency')
+                assert name not in vars(serializers)
+
+            try:
+                serializers.unknown
+            except AttributeError as error:
+                assert "has no attribute 'unknown'" in str(error)
+            else:
+                raise AssertionError('Unknown serializer should not be loaded')
+        ''')
+        result = subprocess.run(
+            [sys.executable, '-c', code, queue_path],
+            capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
 
     def test_empty(self, queue_path):
         q = Queue(queue_path)
