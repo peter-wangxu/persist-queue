@@ -1,0 +1,35 @@
+Release Notes for persist-queue 1.1.1
+=====================================
+
+Patch release: Python 3.15/3.16 support and async queue fixes
+
+Overview
+--------
+This release adds Python 3.15 and 3.16 support and fixes several issues in the
+async queue and serializer modules. There are no API changes.
+
+Changes
+-------
+
+Python Version Support
+~~~~~~~~~~~~~~~~~~~~~~
+* Added Python 3.15 and 3.16 classifiers
+* Added py315/py316 to tox and AppVeyor
+* Added a GitHub Actions workflow covering lint, the full Python matrix and coverage
+
+Bug Fixes
+~~~~~~~~~
+* Fixed ``persistqueue.async_queue`` failing to import on Python 3.16, where
+  ``asyncio.iscoroutinefunction`` was removed (#242)
+* Fixed async serializers raising ``TypeError`` when saving queue info, which
+  passed a synchronous ``io.BytesIO`` to the async ``dump()``
+* Kept async queue append consistent through caller cancellation: cancelling
+  ``AsyncQueue.put()`` while waiting for space does not enqueue an item, and
+  once an append starts, cancellation waits for its file operations and queue
+  accounting to finish (#241)
+* Fixed documented serializer access (``persistqueue.serializers.pickle``,
+  ``json``, ``msgpack``, ``cbor2``) without requiring optional dependencies (#239)
+
+Compatibility
+-------------
+* No API changes; fully compatible with 1.1.0
