@@ -82,7 +82,8 @@ class UniqueQ(SQLiteQueue):
         'data BLOB, timestamp FLOAT, UNIQUE (data))'
     )
 
-    def put(self, item: Any) -> Any:
+    def put(self, item: Any, block: bool = True) -> Any:
+        # As in SQLiteQueue.put, block is accepted but not used.
         obj = self._serializer.dumps(item, sort_keys=True)
         _id = None
         try:
