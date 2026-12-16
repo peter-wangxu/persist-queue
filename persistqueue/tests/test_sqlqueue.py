@@ -402,6 +402,17 @@ class SQLite3UniqueQueueTest(unittest.TestCase):
         q = UniqueQ(self.path)
         self.assertEqual(2, q.size)
 
+    def test_put_nowait_rejects_duplicate_items(self):
+        q = UniqueQ(':memory:')
+        self.addCleanup(q.close)
+        item = {'first': 1, 'second': 2}
+
+        self.assertIsInstance(q.put_nowait(item), int)
+        self.assertIsNone(q.put_nowait({'second': 2, 'first': 1}))
+        self.assertEqual(1, q.qsize())
+        self.assertEqual(item, q.get_nowait())
+        self.assertEqual(0, q.qsize())
+
     def test_multiple_consumers(self):
         """Test UniqueQ can be used by multiple consumers."""
 
