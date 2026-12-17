@@ -230,6 +230,28 @@ class SQLite3AckQueueTest(unittest.TestCase):
         self.assertEqual(q.acked_count(), 10)
         q.shrink_disk_usage()
 
+    def test_clear_acked_data_keeps_latest_without_delete_limit(self):
+        q = self.queue_class(path=self.path)
+        acked_ids = []
+        for index in range(5):
+            item_id = q.put("acked-%s" % index)
+            q.ack(q.get(id=item_id, raw=True))
+            acked_ids.append(item_id)
+        in_flight_id = q.put("in flight")
+        q.get(id=in_flight_id, raw=True)
+        ready_id = q.put("ready")
+
+        q.clear_acked_data(max_delete=0, keep_latest=2)
+        q.clear_acked_data(max_delete=0, keep_latest=2)
+
+        self.assertEqual(q.acked_count(), 2)
+        self.assertEqual(q.unack_count(), 1)
+        self.assertEqual(q.qsize(), 1)
+        self.assertCountEqual(
+            [row["id"] for row in q.queue()],
+            acked_ids[-2:] + [in_flight_id, ready_id],
+        )
+
     def test_ack_unknown_item(self):
         q = self.queue_class(path=self.path)
         q.put("val1")
