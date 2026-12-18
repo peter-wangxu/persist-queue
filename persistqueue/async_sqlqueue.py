@@ -342,7 +342,7 @@ class AsyncFILOSQLiteQueue(AsyncSQLiteQueue):
     """Asynchronous SQLite3 FILO queue."""
     _TABLE_NAME = 'filo_queue'
     _SQL_SELECT = (
-        'SELECT {key_column}, data FROM {table_name} '
+        'SELECT {key_column}, data, timestamp FROM {table_name} '
         'ORDER BY {key_column} DESC LIMIT 1'
     )
 
