@@ -143,6 +143,9 @@ class SQLiteAckQueue(sqlbase.SQLiteBase):
         if max_delete and max_delete > 0:
             acked_to_delete = 'LIMIT %d' % max_delete
         if keep_latest and keep_latest > 0:
+            # SQLite needs a LIMIT before OFFSET. -1 keeps it unlimited.
+            if not acked_to_delete:
+                acked_to_delete = 'LIMIT -1'
             acked_to_keep = 'OFFSET %d' % keep_latest
         sql = """DELETE FROM {table_name}
             WHERE {key_column} IN (
