@@ -306,7 +306,7 @@ class AsyncQueue:
                 if not content:
                     return _EMPTY
                 buffer = io.BytesIO(content)
-                data = pickle.load(buffer)
+                data = self.serializer.load(buffer)
                 await self.tailf.seek(toffset + buffer.tell())
             except (EOFError, pickle.UnpicklingError):
                 # When pickle error occurs, we should advance the tail position

@@ -240,6 +240,29 @@ class TestAsyncQueue:
                 await queue.task_done()
 
     @pytest.mark.asyncio
+    async def test_sync_json_serializer_preserves_fifo_across_reopen(
+            self, tmp_path):
+        """Read each item with the serializer that wrote it."""
+        from persistqueue.serializers import json as json_serializer
+
+        items = [{"name": "café"}, None, [1, 2], {"last": True}]
+        async with AsyncQueue(tmp_path, chunksize=2,
+                              serializer=json_serializer) as queue:
+            for item in items:
+                await queue.put(item)
+            assert await queue.get_nowait() == items[0]
+            await queue.task_done()
+
+        async with AsyncQueue(tmp_path, chunksize=2,
+                              serializer=json_serializer) as queue:
+            assert await queue.qsize() == len(items) - 1
+            for item in items[1:]:
+                assert await queue.get_nowait() == item
+                await queue.task_done()
+            with pytest.raises(Empty):
+                await queue.get_nowait()
+
+    @pytest.mark.asyncio
     async def test_async_serializer(self):
         """Test async serializer."""
         with tempfile.TemporaryDirectory() as temp_dir:
