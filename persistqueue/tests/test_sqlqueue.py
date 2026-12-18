@@ -373,6 +373,14 @@ class FILOSQLite3QueueTest(unittest.TestCase):
         data = q.get()
         self.assertEqual('foobar', data)
 
+    def test_get_raw(self):
+        q = FILOSQLiteQueue(self.path, auto_commit=self.auto_commit)
+        q.put('val1')
+        item = q.get(raw=True)
+        self.assertEqual(item.get("data"), 'val1')
+        self.assertEqual(True, "pqid" in item)
+        self.assertEqual(True, "timestamp" in item)
+
 
 class FILOSQLite3QueueNoAutoCommitTest(FILOSQLite3QueueTest):
     def setUp(self):

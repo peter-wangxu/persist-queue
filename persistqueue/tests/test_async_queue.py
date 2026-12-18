@@ -5,6 +5,7 @@ import os
 import pytest
 from unittest.mock import MagicMock, AsyncMock
 from persistqueue import AsyncQueue, AsyncSQLiteQueue
+from persistqueue.async_sqlqueue import AsyncFILOSQLiteQueue
 from persistqueue.exceptions import Empty, Full
 
 
@@ -528,6 +529,27 @@ class TestAsyncSQLiteQueue:
                 assert "data" in raw_item
                 assert "timestamp" in raw_item
                 assert raw_item["data"] == "test_data"
+                await queue.task_done()
+
+        finally:
+            os.unlink(db_path)
+
+    @pytest.mark.asyncio
+    async def test_filo_raw_data(self):
+        """Test raw data retrieval from the FILO queue."""
+        with tempfile.NamedTemporaryFile(suffix='.db',
+                                         delete=False) as tmp_file:
+            db_path = tmp_file.name
+
+        try:
+            async with AsyncFILOSQLiteQueue(db_path) as queue:
+                await queue.put("first")
+                await queue.put("second")
+
+                raw_item = await queue.get(raw=True)
+                assert raw_item["data"] == "second"
+                assert "pqid" in raw_item
+                assert "timestamp" in raw_item
                 await queue.task_done()
 
         finally:
