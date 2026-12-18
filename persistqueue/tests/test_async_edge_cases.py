@@ -377,6 +377,28 @@ class TestAsyncSQLiteQueueEdgeCases:
             os.unlink(db_path)
 
     @pytest.mark.asyncio
+    async def test_update_without_id_or_pqid_raises_value_error(self):
+        """Test updating without an explicit id or raw pqid raises."""
+        with tempfile.NamedTemporaryFile(suffix='.db',
+                                         delete=False) as tmp_file:
+            db_path = tmp_file.name
+
+        try:
+            async with AsyncSQLiteQueue(db_path) as queue:
+                with pytest.raises(ValueError,
+                                   match="Provide id or raw item"):
+                    await queue.update("plain-item")
+                with pytest.raises(ValueError,
+                                   match="Provide id or raw item"):
+                    await queue.update({"data": "no-pqid"})
+                with pytest.raises(ValueError,
+                                   match="Provide id or raw item"):
+                    await queue.update({"pqid": None, "data": "null-pqid"})
+
+        finally:
+            os.unlink(db_path)
+
+    @pytest.mark.asyncio
     async def test_raw_data_with_nonexistent_id(self):
         """Test raw data with non-existent ID."""
         with tempfile.NamedTemporaryFile(suffix='.db',
