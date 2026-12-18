@@ -276,6 +276,7 @@ class AsyncSQLiteQueue:
 
     async def update(self, item: Any, id: Optional[int] = None) -> int:
         """Update item in queue."""
+        _id = None
         if isinstance(item, dict) and "pqid" in item:
             _id = item.get("pqid")
             item = item.get("data")
