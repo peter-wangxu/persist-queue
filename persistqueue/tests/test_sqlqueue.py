@@ -293,6 +293,15 @@ class SQLite3QueueTest(unittest.TestCase):
         item = q.get(id=qid)
         self.assertEqual(item, "val2")
 
+    def test_update_without_id_raises_value_error(self):
+        q = self.queue_class(path=self.path)
+        with self.assertRaises(ValueError):
+            q.update("plain-item")
+        with self.assertRaises(ValueError):
+            q.update({"data": "no-pqid"})
+        with self.assertRaises(ValueError):
+            q.update({"pqid": None, "data": "null-pqid"})
+
 
 class SQLite3QueueNoAutoCommitTest(SQLite3QueueTest):
     def setUp(self):
