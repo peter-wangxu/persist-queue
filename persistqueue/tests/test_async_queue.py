@@ -511,6 +511,29 @@ class TestAsyncSQLiteQueue:
             os.unlink(db_path)
 
     @pytest.mark.asyncio
+    async def test_update_without_id_raises_value_error(self):
+        """Update without an id or raw item raises ValueError."""
+        with tempfile.NamedTemporaryFile(suffix='.db',
+                                         delete=False) as tmp_file:
+            db_path = tmp_file.name
+
+        try:
+            async with AsyncSQLiteQueue(db_path) as queue:
+                await queue.put({"name": "original", "value": 1})
+
+                for item in ("plain-item", {"name": "updated"}):
+                    with pytest.raises(ValueError):
+                        await queue.update(item)
+
+                # The rejected updates must not change the stored record
+                item = await queue.get()
+                assert item == {"name": "original", "value": 1}
+                await queue.task_done()
+
+        finally:
+            os.unlink(db_path)
+
+    @pytest.mark.asyncio
     async def test_raw_data(self):
         """Test raw data retrieval."""
         with tempfile.NamedTemporaryFile(suffix='.db',
