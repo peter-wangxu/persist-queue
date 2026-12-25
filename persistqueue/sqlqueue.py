@@ -72,6 +72,7 @@ class FILOSQLiteQueue(SQLiteQueue):
         'SELECT {key_column}, data, timestamp FROM {table_name} '
         'ORDER BY {key_column} DESC LIMIT 1'
     )
+    _SQL_ORDER = '{key_column} DESC'
 
 
 class UniqueQ(SQLiteQueue):

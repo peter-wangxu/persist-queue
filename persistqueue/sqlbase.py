@@ -73,6 +73,9 @@ class SQLBase(object):
     _SQL_SELECT_ID = ''  # SQL to select a record with criteria
     _SQL_SELECT_WHERE = ''  # SQL to select a record with criteria
     _SQL_DELETE = ''  # SQL to delete a record
+    # ORDER BY terms of a queue that doesn't return its records by ascending
+    # key, so that a single cursor can't tell which ones were taken
+    _SQL_ORDER = ''
 
     def __init__(self) -> None:
         self._serializer = persistqueue.serializers.pickle
@@ -85,6 +88,8 @@ class SQLBase(object):
         self.action_lock = threading.Lock()
         self.total = 0  # Total tasks
         self.cursor = 0  # Cursor for task processing
+        # Keys taken since the last task_done, used with _SQL_ORDER
+        self._taken = set()
         # Connection for getting tasks
         self._getter = None
         # Connection for putting tasks
@@ -126,11 +131,17 @@ class SQLBase(object):
                     else:
                         return item
             else:
-                row = self._select(
-                    self.cursor, op=">", column=self._KEY_COLUMN, rowid=rowid
-                )
+                if self._SQL_ORDER:
+                    row = self._select_not_taken(rowid)
+                else:
+                    row = self._select(
+                        self.cursor, op=">", column=self._KEY_COLUMN,
+                        rowid=rowid
+                    )
                 if row and row[0] is not None:
                     self.cursor = row[0]
+                    if self._SQL_ORDER:
+                        self._taken.add(row[0])
                     self.total -= 1
                     item = self._serializer.loads(row[1])
                     if raw:
@@ -199,7 +210,13 @@ class SQLBase(object):
     def task_done(self) -> None:
         """Persist the current state if auto_commit=False."""
         if not self.auto_commit:
-            self._delete(self.cursor, op='<=')
+            if self._SQL_ORDER:
+                with self.action_lock:
+                    for key in sorted(self._taken):
+                        self._delete(key)
+                        self._taken.discard(key)
+            else:
+                self._delete(self.cursor, op='<=')
             self._task_done()
 
     def queue(self) -> Any:
@@ -267,6 +284,23 @@ class SQLBase(object):
             kwargs['rowid'] = start_key
             result = self._select(*args, **kwargs)
         return result
+
+    def _select_not_taken(self, rowid: Optional[int] = None) -> Any:
+        """Get the next record in _SQL_ORDER that was not taken yet."""
+        if rowid is None:
+            keys = self._getter.execute(
+                'SELECT {key_column} FROM {table_name} '
+                'ORDER BY {order}'.format(
+                    key_column=self._key_column,
+                    table_name=self._table_name,
+                    order=self._SQL_ORDER.format(key_column=self._key_column),
+                )
+            )
+            rowid = next((k for k, in keys if k not in self._taken), None)
+            keys.close()
+        if rowid is None or rowid in self._taken:
+            return None
+        return self._getter.execute(self._sql_select_id(rowid)).fetchone()
 
     def _count(self) -> int:
         sql = 'SELECT COUNT({}) FROM {}'.format(

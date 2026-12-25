@@ -397,6 +397,20 @@ class FILOSQLite3QueueNoAutoCommitTest(FILOSQLite3QueueTest):
         self.auto_commit = False
         self.queue_class = FILOSQLiteQueue
 
+    def test_last_in_first_out(self):
+        q = FILOSQLiteQueue(self.path, auto_commit=False)
+        for item in ('a', 'b', 'c'):
+            q.put(item)
+        self.assertEqual('c', q.get(block=False))
+        q.task_done()
+        q.put('d')
+        self.assertEqual('d', q.get(block=False))
+        self.assertEqual('b', q.get(block=False))
+        del q
+        q = FILOSQLiteQueue(self.path, auto_commit=False)
+        self.assertEqual(3, q.qsize())
+        self.assertEqual('d', q.get(block=False))
+
 
 class SQLite3UniqueQueueTest(unittest.TestCase):
     def setUp(self):

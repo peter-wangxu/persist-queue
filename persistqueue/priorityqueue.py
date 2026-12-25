@@ -39,6 +39,7 @@ class PriorityQueue(sqlbase.SQLiteBase):
         'SELECT {key_column}, data, timestamp, priority FROM {table_name} '
         'WHERE {column} {op} ? ORDER BY priority ASC, timestamp ASC LIMIT 1 '
     )
+    _SQL_ORDER = 'priority ASC, timestamp ASC'
     _SQL_UPDATE = 'UPDATE {table_name} SET data = ? WHERE {key_column} = ?'
     _SQL_DELETE = 'DELETE FROM {table_name} WHERE {key_column} {op} ?'
 
