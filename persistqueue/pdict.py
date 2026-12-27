@@ -5,6 +5,8 @@ from typing import Any, Iterator
 
 log = logging.getLogger(__name__)
 
+_NO_DEFAULT = object()
+
 
 class PDict(sqlbase.SQLiteBase, dict):
     _TABLE_NAME = 'dict'
@@ -46,6 +48,39 @@ class PDict(sqlbase.SQLiteBase, dict):
 
     def items(self) -> Iterator:
         raise NotImplementedError('Not supported.')
+
+    def popitem(self) -> Any:
+        raise NotImplementedError('Not supported.')
+
+    def pop(self, key: Any, default: Any = _NO_DEFAULT) -> Any:
+        with self.action_lock:
+            try:
+                value = self[key]
+            except KeyError:
+                if default is _NO_DEFAULT:
+                    raise
+                return default
+            del self[key]
+            return value
+
+    def setdefault(self, key: Any, default: Any = None) -> Any:
+        with self.action_lock:
+            try:
+                return self[key]
+            except KeyError:
+                self[key] = default
+                return default
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+    def clear(self) -> None:
+        self._clear()
+
+    @sqlbase.with_conditional_transaction
+    def _clear(self) -> Any:
+        return 'DELETE FROM {}'.format(self._table_name), ()
 
     def __contains__(self, item: Any) -> bool:
         row = self._select(item)
