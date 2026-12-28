@@ -324,6 +324,52 @@ class SQLite3QueueNoAutoCommitTest(SQLite3QueueTest):
         """
         self.skipTest('Skipped due to a known bug above.')
 
+    def test_get_id_removes_only_that_item(self):
+        q = self.queue_class(path=self.path, auto_commit=False)
+        q.put("val1")
+        val2_id = q.put("val2")
+        q.put("val3")
+
+        item = q.get(id=val2_id, raw=True)
+        self.assertEqual(val2_id, item["pqid"])
+        self.assertEqual("val2", item["data"])
+        self.assertEqual(2, q.qsize())
+        q.task_done()
+        q.close()
+
+        # the older item is still there after a restart
+        q = self.queue_class(path=self.path, auto_commit=False)
+        self.addCleanup(q.close)
+        self.assertEqual(2, q.qsize())
+        self.assertEqual("val1", q.get(block=False))
+        self.assertEqual("val3", q.get(block=False))
+        self.assertRaises(Empty, q.get, block=False)
+
+    def test_get_id_is_not_returned_twice(self):
+        q = self.queue_class(path=self.path, auto_commit=False)
+        self.addCleanup(q.close)
+        val1_id = q.put("val1")
+        val2_id = q.put("val2")
+        q.put("val3")
+
+        self.assertEqual("val2", q.get(id=val2_id, block=False))
+        self.assertRaises(Empty, q.get, id=val2_id, block=False)
+        self.assertEqual("val1", q.get(block=False))
+        self.assertRaises(Empty, q.get, id=val1_id, block=False)
+        self.assertEqual("val3", q.get(block=False))
+        self.assertRaises(Empty, q.get, block=False)
+        self.assertEqual(0, q.qsize())
+
+    def test_get_id_without_task_done_with_restart(self):
+        q = self.queue_class(path=self.path, auto_commit=False)
+        val1_id = q.put("val1")
+        self.assertEqual("val1", q.get(id=val1_id, block=False))
+        q.close()
+
+        q = self.queue_class(path=self.path, auto_commit=False)
+        self.addCleanup(q.close)
+        self.assertEqual("val1", q.get(block=False))
+
 
 class SQLite3QueueInMemory(SQLite3QueueTest):
     skipstr = 'Skipped due to occasional crash during multithreading mode.'

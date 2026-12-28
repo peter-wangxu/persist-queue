@@ -85,6 +85,8 @@ class SQLBase(object):
         self.action_lock = threading.Lock()
         self.total = 0  # Total tasks
         self.cursor = 0  # Cursor for task processing
+        # Items fetched by id, waiting for task_done if auto_commit=False
+        self._fetched_ids = set()
         # Connection for getting tasks
         self._getter = None
         # Connection for putting tasks
@@ -126,11 +128,28 @@ class SQLBase(object):
                     else:
                         return item
             else:
-                row = self._select(
-                    self.cursor, op=">", column=self._KEY_COLUMN, rowid=rowid
-                )
+                if rowid:
+                    row = self._select(rowid=rowid)
+                else:
+                    row = self._select(
+                        self.cursor, op=">", column=self._KEY_COLUMN
+                    )
+                    # skip the items which were already fetched by id
+                    while row and row[0] in self._fetched_ids:
+                        row = self._select(
+                            row[0], op=">", column=self._KEY_COLUMN
+                        )
                 if row and row[0] is not None:
-                    self.cursor = row[0]
+                    if rowid:
+                        if (row[0] <= self.cursor
+                                or row[0] in self._fetched_ids):
+                            # already fetched, but not marked as done yet
+                            return None
+                        # Leave the cursor alone, task_done removes
+                        # everything up to it.
+                        self._fetched_ids.add(row[0])
+                    else:
+                        self.cursor = row[0]
                     self.total -= 1
                     item = self._serializer.loads(row[1])
                     if raw:
@@ -199,8 +218,15 @@ class SQLBase(object):
     def task_done(self) -> None:
         """Persist the current state if auto_commit=False."""
         if not self.auto_commit:
+            with self.action_lock:
+                fetched_ids = list(self._fetched_ids)
+            for rowid in fetched_ids:
+                self._delete(rowid)
             self._delete(self.cursor, op='<=')
             self._task_done()
+            # Forget them after the commit only, get could still see them
+            with self.action_lock:
+                self._fetched_ids.difference_update(fetched_ids)
 
     def queue(self) -> Any:
         rows = self._sql_queue().fetchall()
