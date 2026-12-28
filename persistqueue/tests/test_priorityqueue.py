@@ -50,3 +50,47 @@ class TestPriorityQueue:
         assert self.queue.qsize() == 1
         self.queue.get()
         assert self.queue.qsize() == 0
+
+
+class TestPriorityQueueNoAutoCommit:
+    @pytest.fixture(autouse=True)
+    def setup_queue(self, queue_path):
+        self.path = queue_path
+        self.queue = PriorityQueue(queue_path, auto_commit=False)
+
+    def test_get_all_by_priority(self):
+        self.queue.put('low', priority=10)
+        self.queue.put('high', priority=1)
+        self.queue.put('mid', priority=5)
+        assert self.queue.get(block=False) == 'high'
+        assert self.queue.get(block=False) == 'mid'
+        assert self.queue.get(block=False) == 'low'
+        with pytest.raises(Empty):
+            self.queue.get(block=False)
+
+    def test_task_done_keeps_items_not_taken(self):
+        self.queue.put('low', priority=10)
+        self.queue.put('high', priority=1)
+        assert self.queue.get(block=False) == 'high'
+        self.queue.task_done()
+        del self.queue
+        queue = PriorityQueue(self.path, auto_commit=False)
+        assert queue.qsize() == 1
+        assert queue.get(block=False) == 'low'
+
+    def test_items_without_task_done_are_returned_again(self):
+        self.queue.put('low', priority=10)
+        self.queue.put('high', priority=1)
+        assert self.queue.get(block=False) == 'high'
+        del self.queue
+        queue = PriorityQueue(self.path, auto_commit=False)
+        assert queue.get(block=False) == 'high'
+        assert queue.get(block=False) == 'low'
+
+    def test_higher_priority_item_added_after_get(self):
+        self.queue.put('mid', priority=5)
+        self.queue.put('low', priority=10)
+        assert self.queue.get(block=False) == 'mid'
+        self.queue.put('high', priority=1)
+        assert self.queue.get(block=False) == 'high'
+        assert self.queue.get(block=False) == 'low'
