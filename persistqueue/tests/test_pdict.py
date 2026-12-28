@@ -22,6 +22,7 @@ class PDictTest(unittest.TestCase):
         self.assertRaises(NotImplementedError, pd.itervalues)
         self.assertRaises(NotImplementedError, pd.items)
         self.assertRaises(NotImplementedError, pd.iteritems)
+        self.assertRaises(NotImplementedError, pd.popitem)
 
         def _for():
             for _ in pd:
@@ -64,6 +65,44 @@ class PDictTest(unittest.TestCase):
         self.assertFalse('key_a' in pd)
         self.assertRaises(KeyError, lambda: pd['key_a'])
         self.assertEqual(pd['key_b'], 'value_b')
+
+    def test_pop(self):
+        pd = pdict.PDict(self.path, 'pd')
+        pd['key_a'] = 'value_a'
+        self.assertEqual(pd.pop('key_a'), 'value_a')
+        self.assertFalse('key_a' in pd)
+        self.assertEqual(pd.pop('key_a', 'absent'), 'absent')
+        self.assertIsNone(pd.pop('key_a', None))
+        self.assertRaises(KeyError, pd.pop, 'key_a')
+
+    def test_setdefault(self):
+        pd = pdict.PDict(self.path, 'pd')
+        self.assertEqual(pd.setdefault('key_a', 'value_a'), 'value_a')
+        self.assertEqual(pd.setdefault('key_a', 'other'), 'value_a')
+        self.assertIsNone(pd.setdefault('key_b'))
+        reopened = pdict.PDict(self.path, 'pd')
+        self.assertEqual(reopened['key_a'], 'value_a')
+        self.assertIsNone(reopened['key_b'])
+
+    def test_update(self):
+        pd = pdict.PDict(self.path, 'pd')
+        pd['key_a'] = 'old'
+        pd.update({'key_a': 'value_a'}, key_b='value_b')
+        pd.update([('key_c', 'value_c')])
+        reopened = pdict.PDict(self.path, 'pd')
+        self.assertEqual(len(reopened), 3)
+        self.assertEqual(reopened['key_a'], 'value_a')
+        self.assertEqual(reopened['key_b'], 'value_b')
+        self.assertEqual(reopened['key_c'], 'value_c')
+
+    def test_clear(self):
+        pd = pdict.PDict(self.path, 'pd')
+        other = pdict.PDict(self.path, 'other')
+        pd['key_a'] = 'value_a'
+        other['key_a'] = 'value_a'
+        pd.clear()
+        self.assertEqual(len(pdict.PDict(self.path, 'pd')), 0)
+        self.assertEqual(len(other), 1)
 
     def test_two_dicts(self):
         pd_1 = pdict.PDict(self.path, '1')
