@@ -128,28 +128,9 @@ class SQLBase(object):
                     else:
                         return item
             else:
-                if rowid:
-                    row = self._select(rowid=rowid)
-                else:
-                    row = self._select(
-                        self.cursor, op=">", column=self._KEY_COLUMN
-                    )
-                    # skip the items which were already fetched by id
-                    while row and row[0] in self._fetched_ids:
-                        row = self._select(
-                            row[0], op=">", column=self._KEY_COLUMN
-                        )
+                row = self._select_unfetched(rowid)
                 if row and row[0] is not None:
-                    if rowid:
-                        if (row[0] <= self.cursor
-                                or row[0] in self._fetched_ids):
-                            # already fetched, but not marked as done yet
-                            return None
-                        # Leave the cursor alone, task_done removes
-                        # everything up to it.
-                        self._fetched_ids.add(row[0])
-                    else:
-                        self.cursor = row[0]
+                    self._mark_fetched(row[0], by_id=rowid is not None)
                     self.total -= 1
                     item = self._serializer.loads(row[1])
                     if raw:
@@ -161,6 +142,31 @@ class SQLBase(object):
                     else:
                         return item
             return None
+
+    def _select_unfetched(self, rowid: Optional[int]) -> Any:
+        """Select an item that waits for no task_done (auto_commit=False).
+
+        Relies on the items being fetched in the order of their ids: every
+        id up to the cursor was fetched already.
+        """
+        if rowid is not None:
+            row = self._select(rowid=rowid)
+            if row and row[0] is not None and (
+                    row[0] <= self.cursor or row[0] in self._fetched_ids):
+                return None
+            return row
+        row = self._select(self.cursor, op=">", column=self._KEY_COLUMN)
+        while row and row[0] in self._fetched_ids:
+            row = self._select(row[0], op=">", column=self._KEY_COLUMN)
+        return row
+
+    def _mark_fetched(self, key: int, by_id: bool) -> None:
+        """Remember a fetched item until task_done (auto_commit=False)."""
+        if by_id:
+            # Leave the cursor alone, task_done removes everything up to it.
+            self._fetched_ids.add(key)
+        else:
+            self.cursor = key
 
     def update(self, item: Any, id: Optional[int] = None) -> int:
         _id = None
@@ -178,6 +184,12 @@ class SQLBase(object):
     def get(self, block: bool = True, timeout: Optional[float] = None,
             id: Optional[int] = None, raw: bool = False
             ) -> Any:
+        """Remove and return an item, the next one or the one with this id.
+
+        With auto_commit=False an item that was fetched already, but not
+        confirmed with task_done yet, is not returned again: asking for its
+        id raises Empty (or waits, if block is True).
+        """
         if isinstance(id, dict) and "pqid" in id:
             rowid = id.get("pqid")
         elif isinstance(id, int):
@@ -218,15 +230,13 @@ class SQLBase(object):
     def task_done(self) -> None:
         """Persist the current state if auto_commit=False."""
         if not self.auto_commit:
+            # No get in between, its item would not be removed
             with self.action_lock:
-                fetched_ids = list(self._fetched_ids)
-            for rowid in fetched_ids:
-                self._delete(rowid)
-            self._delete(self.cursor, op='<=')
-            self._task_done()
-            # Forget them after the commit only, get could still see them
-            with self.action_lock:
-                self._fetched_ids.difference_update(fetched_ids)
+                for rowid in self._fetched_ids:
+                    self._delete(rowid)
+                self._delete(self.cursor, op='<=')
+                self._task_done()
+                self._fetched_ids.clear()
 
     def queue(self) -> Any:
         rows = self._sql_queue().fetchall()

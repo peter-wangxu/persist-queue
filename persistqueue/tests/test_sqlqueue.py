@@ -360,6 +360,30 @@ class SQLite3QueueNoAutoCommitTest(SQLite3QueueTest):
         self.assertRaises(Empty, q.get, block=False)
         self.assertEqual(0, q.qsize())
 
+    def test_get_id_waits_for_a_running_task_done(self):
+        q = self.queue_class(path=self.path, multithreading=True,
+                             auto_commit=False)
+        val1_id = q.put("val1")
+        val2_id = q.put("val2")
+        self.assertEqual("val1", q.get(id=val1_id, block=False))
+
+        order = []
+        getter = Thread(target=lambda: (q.get(id=val2_id),
+                                        order.append("get")))
+        task_done = q._task_done
+
+        def slow_task_done():
+            getter.start()
+            getter.join(0.5)
+            order.append("task_done")
+            task_done()
+
+        q._task_done = slow_task_done
+        q.task_done()
+        getter.join(10)
+        self.assertEqual(["task_done", "get"], order)
+        q.close()
+
     def test_get_id_without_task_done_with_restart(self):
         q = self.queue_class(path=self.path, auto_commit=False)
         val1_id = q.put("val1")

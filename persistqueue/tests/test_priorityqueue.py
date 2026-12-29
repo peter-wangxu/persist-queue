@@ -50,3 +50,15 @@ class TestPriorityQueue:
         assert self.queue.qsize() == 1
         self.queue.get()
         assert self.queue.qsize() == 0
+
+    def test_get_id_without_auto_commit_is_refused(self, queue_path):
+        queue = PriorityQueue(path=queue_path, name="ids", auto_commit=False)
+        queue.put("low", priority=1)
+        high_id = queue.put("high", priority=0)
+
+        with pytest.raises(NotImplementedError):
+            queue.get(id=high_id, block=False)
+
+        assert queue.qsize() == 2
+        assert queue.get(block=False) == "high"
+        queue.close()
