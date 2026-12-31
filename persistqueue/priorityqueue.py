@@ -2,7 +2,7 @@ import logging
 import sqlite3
 import time as _time
 import threading
-from typing import Any
+from typing import Any, Optional
 from persistqueue import sqlbase
 
 sqlite3.enable_callback_tracebacks(True)
@@ -52,6 +52,16 @@ class PriorityQueue(sqlbase.SQLiteBase):
 
     def put_nowait(self, item: Any, priority: int = 0) -> int:
         return self.put(item, priority=priority, block=False)
+
+    def _pop(self, rowid: Optional[int] = None, raw: bool = False
+             ) -> Optional[Any]:
+        if rowid is not None and not self.auto_commit:
+            # The items are not fetched in the order of their ids, so the
+            # cursor can't tell which ones wait for task_done.
+            raise NotImplementedError(
+                "get by id is not supported with auto_commit=False"
+            )
+        return super(PriorityQueue, self)._pop(rowid=rowid, raw=raw)
 
     def _init(self) -> None:
         super(PriorityQueue, self)._init()
